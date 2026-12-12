@@ -22,6 +22,10 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
+  // Parse positional arguments (remote [branch])
+  const positionalArgs = argv.filter(a => !a.startsWith('-'));
+  const [remoteArg, branchArg] = positionalArgs;
+
   banner();
 
   // 1. Git Repository Check
@@ -38,24 +42,37 @@ export async function main(argv = process.argv.slice(2)) {
   const currentBranch = git.getCurrentBranch();
   logInfo(`Current branch: ${colors.bold}${currentBranch}${colors.reset}`);
 
-  // 3. Upstream Check
-  let upstream = git.getUpstreamBranch();
-  if (!upstream) {
-    logWarning(`No tracking upstream configured for ${colors.bold}${currentBranch}${colors.reset}.`);
-    logInfo('Falling back to default remote fetch...');
+  // 3. Determine upstream from args or tracking
+  let upstream;
+  let fetchArgs = [];
+
+  if (remoteArg) {
+    // User specified remote (and optionally branch)
+    fetchArgs = [remoteArg];
+    if (branchArg) {
+      fetchArgs.push(branchArg);
+      upstream = `${remoteArg}/${branchArg}`;
+    } else {
+      upstream = `${remoteArg}/${currentBranch}`;
+    }
+    logInfo(`Fetching from ${colors.bold}${remoteArg}${branchArg ? ` ${branchArg}` : ''}${colors.reset}`);
+  } else {
+    // No args: use tracking upstream
+    upstream = git.getUpstreamBranch();
+    if (!upstream) {
+      logWarning(`No tracking upstream configured for ${colors.bold}${currentBranch}${colors.reset}.`);
+      logInfo('Falling back to default remote fetch...');
+      upstream = `origin/${currentBranch}`;
+    }
   }
 
   // 4. Safe Fetch (Updates git refs without modifying files on disk)
   console.log(`\n${colors.cyan}⬇  Fetching incoming changes safely (workspace untouched)...${colors.reset}`);
   try {
-    git.safeFetch();
+    git.safeFetch(fetchArgs);
   } catch (err) {
     logDanger(`Fetch failed: ${err.message}`);
     process.exit(1);
-  }
-
-  if (!upstream) {
-    upstream = `origin/${currentBranch}`;
   }
 
   // 5. Incoming Commits Analysis
@@ -177,8 +194,12 @@ function showHelp() {
 ${colors.bold}git-safe-pull${colors.reset} — Pre-merge Security & File Inspector
 
 ${colors.bold}USAGE:${colors.reset}
-  git-safe-pull [options]
-  git safe-pull [options]  (when configured as Git alias)
+  git-safe-pull [options] [<remote> [<branch>]]
+  git safe-pull [options] [<remote> [<branch>]]  (when configured as Git alias)
+
+${colors.bold}ARGUMENTS:${colors.reset}
+  <remote>    Remote name (e.g., origin, upstream)
+  <branch>    Branch name (e.g., main, dev, feature/xyz)
 
 ${colors.bold}OPTIONS:${colors.reset}
   -y, --force     Skip confirmation prompts and merge automatically
@@ -187,6 +208,13 @@ ${colors.bold}OPTIONS:${colors.reset}
   --strict        Require manual approval for any pull, even if clean
   -h, --help      Display this help message
   -v, --version   Display version
+
+${colors.bold}EXAMPLES:${colors.reset}
+  git sp                    # Pull from tracking upstream
+  git sp origin             # Pull from origin (current branch)
+  git sp origin dev         # Pull from origin/dev
+  git sp upstream main      # Pull from upstream/main
+  git sp origin feature/xyz --diff
 
 ${colors.bold}SECURITY CHECKS:${colors.reset}
   • Flags all newly added files before they touch your disk

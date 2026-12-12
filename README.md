@@ -26,11 +26,6 @@ This package provides two zero-dependency security tools:
 
 ## 📦 Installation
 
-### Global Installation via NPM:
-```bash
-npm install -g git-safe-pull
-```
-
 ### Install Directly from GitHub:
 ```bash
 npm install -g git+https://github.com/devRezaulKarim/git-safe-pull.git
